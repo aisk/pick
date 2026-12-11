@@ -75,10 +75,17 @@ class Picker(Generic[OPTION_T]):
         if self.default_index < 0:
             self.default_index += len(self.options)
 
-        if self.multiselect and self.min_selection_count > len(self.options):
-            raise ValueError(
-                "min_selection_count is bigger than the available options, you will not be able to make any selection"
+        if self.multiselect and self.min_selection_count > 0:
+            selectable_count = sum(
+                1
+                for option in self.options
+                if not isinstance(option, Option) or option.enabled
             )
+            # Use the total when all options are disabled to preserve error order.
+            if self.min_selection_count > (selectable_count or len(self.options)):
+                raise ValueError(
+                    "min_selection_count is bigger than the available options, you will not be able to make any selection"
+                )
 
         if all(isinstance(option, Option) and not option.enabled for option in self.options):
             raise ValueError(
