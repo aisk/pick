@@ -64,10 +64,10 @@ def test_min_selection_count_rejects_unreachable_minimum():
 
 
 def test_min_selection_count_accepts_reachable_minimum():
-    options = [Option("a", enabled=False), Option("b"), "c"]
+    options = [Option("a", enabled=False), Option("b"), Option("c")]
     picker = Picker(options, multiselect=True, min_selection_count=2)
     picker.select_all()
-    assert picker.get_selected() == [(options[1], 1), ("c", 2)]
+    assert picker.get_selected() == [(options[1], 1), (options[2], 2)]
 
 
 def test_option():
