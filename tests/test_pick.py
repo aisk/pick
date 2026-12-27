@@ -57,6 +57,19 @@ def test_multi_select():
     assert picker.get_selected() == [("option1", 0), ("option2", 1)]
 
 
+def test_min_selection_count_rejects_unreachable_minimum():
+    options = [Option("a"), Option("b", enabled=False), Option("c", enabled=False)]
+    with pytest.raises(ValueError, match="^min_selection_count is bigger"):
+        Picker(options, multiselect=True, min_selection_count=2)
+
+
+def test_min_selection_count_accepts_reachable_minimum():
+    options = [Option("a", enabled=False), Option("b"), Option("c")]
+    picker = Picker(options, multiselect=True, min_selection_count=2)
+    picker.select_all()
+    assert picker.get_selected() == [(options[1], 1), (options[2], 2)]
+
+
 def test_option():
     options = [Option("option1", 101, "description1"), Option("option2", 102),
                Option("option3", description="description3"), Option("option4")]
