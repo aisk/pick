@@ -1,6 +1,6 @@
 import pytest
 
-from pick import Backend, Option, Picker
+from pick import Backend, Option, Picker, display_width, truncate_by_width, wrap_text
 
 
 def test_move_up_down():
@@ -146,8 +146,16 @@ class FakeScreen(Backend):
         return self.height, self.width
 
     def addnstr(self, y: int, x: int, s: str, n: int) -> None:
-        for i, ch in enumerate(s[:n]):
-            self.grid[y][x + i] = ch
+        col = x
+        for ch in s[:n]:
+            w = display_width(ch)
+            if col + w > self.width:
+                break
+            self.grid[y][col] = ch
+            for i in range(1, w):
+                if col + i < self.width:
+                    self.grid[y][col + i] = ""
+            col += w
 
     def getch(self) -> int:
         return -1
@@ -157,6 +165,9 @@ class FakeScreen(Backend):
 
     def row(self, y: int) -> str:
         return "".join(self.grid[y]).rstrip()
+
+    def row_cells(self, y: int) -> list[str]:
+        return self.grid[y][:]
 
 
 def test_draw_truncates_first_option_when_description_present():
@@ -196,3 +207,116 @@ def test_draw_description_when_scrolled():
     assert rows[0][30:] == "description of 15"
     for row in rows[1:]:
         assert row[28:].strip() == ""
+
+def test_display_width_ascii_cjk_mixed():
+    assert display_width("hello") == 5
+    assert display_width("你好世界") == 8
+    assert display_width("a你b好") == 6
+    assert display_width("") == 0
+
+
+def test_truncate_by_width_ascii_cjk_mixed():
+    assert truncate_by_width("hello", 3) == "hel"
+    assert truncate_by_width("你好世界", 5) == "你好"  # 4 cols; 3rd char would overflow
+    assert truncate_by_width("你好世界", 4) == "你好"
+    assert truncate_by_width("a你b好", 4) == "a你b"
+    assert truncate_by_width("a你b好", 3) == "a你"
+    assert truncate_by_width("你好", 0) == ""
+    assert truncate_by_width("abc", 10) == "abc"
+
+
+def test_wrap_text_cjk_without_spaces():
+    # 6 CJK chars = 12 columns; width 5 means 2 chars (4 cols) per line
+    lines = wrap_text("你好世界呀哈", 5)
+    assert lines == ["你好", "世界", "呀哈"]
+
+
+def test_wrap_text_mixed():
+    lines = wrap_text("hello 你好世界", 8)
+    assert lines == ["hello", "你好世界"]
+
+
+def test_get_title_lines_cjk_wraps_by_display_width():
+    # 8 CJK chars = 16 display columns, max_width=10 => usable width 8 => 4 chars per line
+    picker = Picker(["opt"], title="请选择一个选项")
+    lines = picker.get_title_lines(max_width=10)
+    assert lines == ["请选择一", "个选项", ""]
+
+
+def test_get_title_lines_mixed_width():
+    picker = Picker(["opt"], title="Hi 你好 OK")
+    lines = picker.get_title_lines(max_width=8)
+    assert lines == ["Hi", "你好", "OK", ""]
+    for line in lines[:-1]:
+        assert display_width(line) <= 6  # max_width - 2
+
+
+def test_draw_cjk_options_alignment():
+    options = ["苹果", "香蕉", "西瓜"]
+    picker = Picker(options, title="请选择")
+    screen = FakeScreen(height=10, width=20)
+    picker.draw(screen)
+
+    # title is displayed (not dropped/overflowed)
+    assert "请选择" in screen.row(0)
+    assert screen.row(1) == ""
+
+    # options are rendered; CJK chars take 2 columns each
+    row2 = screen.row_cells(2)
+    assert row2[0] == "*"
+    assert row2[1] == " "
+    assert row2[2] == "苹"
+    assert row2[3] == ""  # wide-char continuation
+    assert row2[4] == "果"
+    assert row2[5] == ""
+    assert screen.row(2) == "* 苹果"
+    assert screen.row(3) == "  香蕉"
+    assert screen.row(4) == "  西瓜"
+
+
+def test_draw_cjk_option_truncates_by_display_width():
+    options = ["你好世界这是一个很长的选项"]
+    picker = Picker(options, title="标题")
+    screen = FakeScreen(height=5, width=10)
+    picker.draw(screen)
+
+    # width budget is max_x - 2 = 8 columns; "* " uses 2, leaving 6 for option
+    # => 3 CJK chars fit (6 columns)
+    assert screen.row(0) == "标题"
+    assert screen.row(2) == "* 你好世"
+    assert display_width(screen.row(2)) <= 8
+
+
+def test_draw_mixed_ascii_cjk_with_description():
+    options = [
+        Option("苹果 apple", description="红色 fruit"),
+        Option("banana 香蕉", description="yellow"),
+    ]
+    picker = Picker(options, title="Pick 水果")
+    screen = FakeScreen(height=10, width=40)
+    picker.draw(screen)
+
+    assert screen.row(0) == "Pick 水果"
+    # description present => option area is max_x//2 - 2 = 18 columns
+    # "* 苹果 apple" = 2 + 4 + 1 + 5 = 12 display cols
+    assert screen.row(2).startswith("* 苹果 apple")
+    # description starts at column 20 (max_x // 2)
+    row2 = screen.row_cells(2)
+    # columns before 20 should not contain the description text
+    assert "红色" not in "".join(row2[:20])
+    assert "".join(row2[20:]).rstrip().startswith("红色")
+
+def test_draw_cjk_description_wraps_by_display_width():
+    options = [Option("苹果", description="这是一个很长的描述")]
+    picker = Picker(options, title="标题")
+    # width 20: option area gets 8 cols, description gets 8 cols (max_x - max_x//2 - 2)
+    screen = FakeScreen(height=10, width=20)
+    picker.draw(screen)
+
+    # title and option visible
+    assert screen.row(0) == "标题"
+    assert screen.row(2).startswith("* 苹果")
+    # description is wrapped by display width into 8-col chunks (4 CJK chars each)
+    assert "".join(screen.row_cells(2)[10:]).rstrip() == "这是一个"
+    assert "".join(screen.row_cells(3)[10:]).rstrip() == "很长的描"
+    assert "".join(screen.row_cells(4)[10:]).rstrip() == "述"
