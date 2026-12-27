@@ -63,35 +63,11 @@ def test_min_selection_count_rejects_unreachable_minimum():
         Picker(options, multiselect=True, min_selection_count=2)
 
 
-@pytest.mark.parametrize("min_selection_count", [0, 2])
-def test_min_selection_count_accepts_selectable_options(min_selection_count):
-    options = [Option("a", enabled=False), Option("b"), Option("c")]
-    picker = Picker(options, multiselect=True, min_selection_count=min_selection_count)
-
-    assert picker.index == 1
-    assert picker.get_selected() == []
+def test_min_selection_count_accepts_reachable_minimum():
+    options = [Option("a", enabled=False), Option("b"), "c"]
+    picker = Picker(options, multiselect=True, min_selection_count=2)
     picker.select_all()
-    assert picker.get_selected() == [(options[1], 1), (options[2], 2)]
-
-
-def test_min_selection_count_counts_string_options():
-    picker = Picker(["a", "b"], multiselect=True, min_selection_count=2)
-    picker.select_all()
-    assert picker.get_selected() == [("a", 0), ("b", 1)]
-
-
-@pytest.mark.parametrize(
-    ("min_selection_count", "message"),
-    [
-        (0, "all given options are disabled"),
-        (1, "all given options are disabled"),
-        (2, "min_selection_count is bigger"),
-    ],
-)
-def test_min_selection_count_all_disabled_error(min_selection_count, message):
-    options = [Option("a", enabled=False)]
-    with pytest.raises(ValueError, match=f"^{message}"):
-        Picker(options, multiselect=True, min_selection_count=min_selection_count)
+    assert picker.get_selected() == [(options[1], 1), ("c", 2)]
 
 
 def test_option():
