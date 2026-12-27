@@ -159,6 +159,13 @@ def test_draw_truncates_first_option_when_description_present():
     assert screen.row(2) == "* first option has a really ".ljust(30) + "short"
 
 
+def test_draw_clips_description_at_bottom_of_screen():
+    picker = Picker([Option("one", description="first line wraps")], title="Title")
+    screen = FakeScreen(height=3, width=20)
+    picker.draw(screen)
+    assert screen.row(2) == "* one".ljust(10) + "first"
+
+
 def test_draw_description_when_scrolled():
     options = [
         Option(f"option {i:02d} with a long-ish label", description=f"description of {i:02d}")

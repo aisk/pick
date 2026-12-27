@@ -222,7 +222,7 @@ class Picker(Generic[OPTION_T]):
             description_lines = textwrap.fill(option.description, max_x // 2 - 2).split('\n')
             description_top = max(title_length - scroll_top, 0)
 
-            for i, line in enumerate(description_lines):
+            for i, line in enumerate(description_lines[: max_y - description_top]):
                 screen.addnstr(i + description_top, max_x // 2, line, max_x - 2)
 
         screen.refresh()
