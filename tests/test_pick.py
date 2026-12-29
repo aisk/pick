@@ -1,6 +1,6 @@
 import pytest
 
-from pick import Backend, Option, Picker
+from pick import Backend, BlessedBackend, Option, Picker
 
 
 def test_move_up_down():
@@ -196,3 +196,21 @@ def test_draw_description_when_scrolled():
     assert rows[0][30:] == "description of 15"
     for row in rows[1:]:
         assert row[28:].strip() == ""
+
+
+@pytest.mark.parametrize("name, code", [("KEY_ESCAPE", 27), ("KEY_TAB", 9)])
+def test_blessed_getch_sequence_keys(monkeypatch, name, code):
+    class FakeKey:
+        is_sequence = True
+
+        def __init__(self) -> None:
+            self.name = name
+
+    class FakeTerminal:
+        def inkey(self) -> FakeKey:
+            return FakeKey()
+
+    # skip __init__ so the test does not need blessed or a real terminal
+    backend = BlessedBackend.__new__(BlessedBackend)
+    monkeypatch.setattr(backend, "_term", FakeTerminal(), raising=False)
+    assert backend.getch() == code
