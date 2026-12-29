@@ -56,6 +56,26 @@ Then pass `backend="blessed"` to `pick(...)`.
 
     >>> [('Java', 0), ('C++', 4)]
 
+### Cancelling a selection
+
+Pass key codes in `quit_keys` to let the user leave without choosing an option.
+For example, to cancel with **q**:
+
+```python
+from pick import pick
+
+option, index = pick(['Java', 'Python'], quit_keys=[ord('q')])
+if index == -1:
+    print('Cancelled')
+else:
+    print(option)
+```
+
+In multiselect mode, quitting returns `[]` even if some options are marked.
+If you need to distinguish cancellation from confirming an empty selection,
+set `min_selection_count=1`. This requires a selection for ENTER but still
+allows **q** to cancel.
+
 ## Options
 
 - `options`: a list of options to choose from
@@ -69,8 +89,8 @@ Then pass `backend="blessed"` to `pick(...)`.
   dictate a minimum of selected items before continuing
 - `screen`: (optional), if you are using `pick` within an existing curses application set this to your existing `screen` object. It is assumed this has initialised in the standard way (e.g. via `curses.wrapper()`, or `curses.noecho(); curses.cbreak(); screen.kepad(True)`)
 - `position`: (optional), if you are using `pick` within an existing curses application use this to set the first position to write to. e.g., `position=pick.Position(y=1, x=1)`
-- `quit_keys`: (optional), if you want to quit early, you can pass a key codes.
-  If the corresponding key are pressed, it will quit the menu.
+- `quit_keys`: (optional) key codes that cancel the menu and return `(None, -1)`
+  in single-select mode or `[]` in multiselect mode.
 - `backend`: (optional), the rendering backend to use. Accepts `"curses"` (default),
   `"blessed"` (requires `pip install pick[blessed]`), or a custom `Backend` instance.
 
