@@ -46,6 +46,8 @@ class BlessedBackend(Backend):
                 'KEY_DOWN': curses.KEY_DOWN,
                 'KEY_RIGHT': curses.KEY_RIGHT,
                 'KEY_ENTER': curses.KEY_ENTER,
+                'KEY_ESCAPE': 27,
+                'KEY_TAB': ord('\t'),
             }
             return mapping.get(key.name, -1)
         return ord(key) if key else -1
