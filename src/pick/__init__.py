@@ -1,7 +1,4 @@
 import curses
-import re
-
-import unicodedata
 from collections import namedtuple
 from collections.abc import Container, Iterable, Sequence
 from dataclasses import dataclass, field
@@ -9,6 +6,7 @@ from typing import Any, Generic, TypeVar
 
 import cadule
 
+from ._text import truncate, wrap
 from .backend import Backend
 from .blessed_backend import BlessedBackend
 from .curses_backend import CursesBackend
@@ -49,99 +47,6 @@ OPTION_T = TypeVar("OPTION_T", str, Option)
 PICK_RETURN_T = tuple[OPTION_T, int]
 
 Position = namedtuple('Position', ['y', 'x'])
-
-
-def _char_width(char: str) -> int:
-    """Return the terminal column width of a single character."""
-    if not char:
-        return 0
-    if unicodedata.combining(char):
-        return 0
-    category = unicodedata.category(char)
-    if category in ("Cc", "Cf", "Cs", "Zl", "Zp"):
-        return 0
-    eaw = unicodedata.east_asian_width(char)
-    if eaw in ("F", "W"):
-        return 2
-    return 1
-
-
-def display_width(text: str) -> int:
-    """Return the terminal display width of *text* in columns."""
-    return sum(_char_width(ch) for ch in text)
-
-
-def truncate_by_width(text: str, max_columns: int) -> str:
-    """Truncate *text* so its display width is at most *max_columns* columns."""
-    if max_columns <= 0:
-        return ""
-    width = 0
-    end = 0
-    for ch in text:
-        ch_width = _char_width(ch)
-        if width + ch_width > max_columns:
-            break
-        width += ch_width
-        end += len(ch)
-    return text[:end]
-
-
-def wrap_text(text: str, max_columns: int) -> list[str]:
-    """Wrap *text* to *max_columns* display columns.
-
-    Breaks on whitespace when possible and falls back to breaking between
-    characters (important for CJK text without spaces).
-    """
-    if max_columns <= 0:
-        return [""]
-    lines: list[str] = []
-    for paragraph in text.split("\n"):
-        if paragraph == "":
-            lines.append("")
-            continue
-        current = ""
-        current_width = 0
-        for token in re.split(r"(\s+)", paragraph):
-            if token == "":
-                continue
-            token_width = display_width(token)
-            if token.isspace():
-                if not current:
-                    continue
-                if current_width + token_width <= max_columns:
-                    current += token
-                    current_width += token_width
-                else:
-                    lines.append(current.rstrip())
-                    current = ""
-                    current_width = 0
-                continue
-
-            if current_width + token_width <= max_columns:
-                current += token
-                current_width += token_width
-                continue
-
-            if current:
-                lines.append(current.rstrip())
-                current = ""
-                current_width = 0
-
-            if token_width <= max_columns:
-                current = token
-                current_width = token_width
-            else:
-                for ch in token:
-                    ch_width = _char_width(ch)
-                    if current_width + ch_width > max_columns and current:
-                        lines.append(current)
-                        current = ch
-                        current_width = ch_width
-                    else:
-                        current += ch
-                        current_width += ch_width
-        lines.append(current)
-    return lines or [""]
 
 
 @dataclass
@@ -250,7 +155,7 @@ class Picker(Generic[OPTION_T]):
         if "\n" in self.title:
             lines = self.title.split("\n")
         else:
-            lines = wrap_text(self.title, max_width - 2)
+            lines = wrap(self.title, max_width - 2, drop_whitespace=False)
         return lines + [""]
 
     def get_option_lines(self) -> list[str]:
@@ -310,23 +215,21 @@ class Picker(Generic[OPTION_T]):
 
         for i, line in enumerate(lines_to_draw):
             if description_present and scroll_top + i >= title_length:
-                max_cols = max_x // 2 - 2
+                line = truncate(line.expandtabs(), max_x // 2 - 2)
             else:
-                max_cols = max_x - 2
-            line = truncate_by_width(line, max_cols)
-            screen.addnstr(y, x, line, len(line))
+                line = truncate(line.expandtabs(), max_x - 2)
+            # Already truncated. curses may count n in bytes or UTF-16 units,
+            # so pass an upper bound (at most 4 per character).
+            screen.addnstr(y, x, line, len(line) * 4)
             y += 1
 
         option = self.options[self.index]
         if isinstance(option, Option) and option.description is not None:
-            description_x = max_x // 2
-            max_desc_cols = max_x - description_x - 2
-            description_lines = wrap_text(option.description, max_desc_cols)
+            description_lines = wrap(option.description, max_x // 2 - 2)
             description_top = max(title_length - scroll_top, 0)
 
             for i, line in enumerate(description_lines[: max_y - description_top]):
-                line = truncate_by_width(line, max_desc_cols)
-                screen.addnstr(i + description_top, description_x, line, len(line))
+                screen.addnstr(i + description_top, max_x // 2, line, len(line) * 4)
 
         screen.refresh()
 
