@@ -1,5 +1,4 @@
 import curses
-import textwrap
 from collections import namedtuple
 from collections.abc import Container, Iterable, Sequence
 from dataclasses import dataclass, field
@@ -7,6 +6,7 @@ from typing import Any, Generic, TypeVar
 
 import cadule
 
+from ._text import truncate, wrap
 from .backend import Backend
 from .blessed_backend import BlessedBackend
 from .curses_backend import CursesBackend
@@ -155,7 +155,7 @@ class Picker(Generic[OPTION_T]):
         if "\n" in self.title:
             lines = self.title.split("\n")
         else:
-            lines = textwrap.fill(self.title, max_width - 2, drop_whitespace=False).split("\n")
+            lines = wrap(self.title, max_width - 2, drop_whitespace=False)
         return lines + [""]
 
     def get_option_lines(self) -> list[str]:
@@ -215,18 +215,21 @@ class Picker(Generic[OPTION_T]):
 
         for i, line in enumerate(lines_to_draw):
             if description_present and scroll_top + i >= title_length:
-                screen.addnstr(y, x, line, max_x // 2 - 2)
+                line = truncate(line.expandtabs(), max_x // 2 - 2)
             else:
-                screen.addnstr(y, x, line, max_x - 2)
+                line = truncate(line.expandtabs(), max_x - 2)
+            # Already truncated. curses may count n in bytes or UTF-16 units,
+            # so pass an upper bound (at most 4 per character).
+            screen.addnstr(y, x, line, len(line) * 4)
             y += 1
 
         option = self.options[self.index]
         if isinstance(option, Option) and option.description is not None:
-            description_lines = textwrap.fill(option.description, max_x // 2 - 2).split('\n')
+            description_lines = wrap(option.description, max_x // 2 - 2)
             description_top = max(title_length - scroll_top, 0)
 
             for i, line in enumerate(description_lines[: max_y - description_top]):
-                screen.addnstr(i + description_top, max_x // 2, line, max_x - 2)
+                screen.addnstr(i + description_top, max_x // 2, line, len(line) * 4)
 
         screen.refresh()
 

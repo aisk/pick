@@ -1,6 +1,7 @@
 import pytest
 
 from pick import Backend, Option, Picker
+from pick._text import display_width, wrap
 
 
 def test_move_up_down():
@@ -146,8 +147,12 @@ class FakeScreen(Backend):
         return self.height, self.width
 
     def addnstr(self, y: int, x: int, s: str, n: int) -> None:
-        for i, ch in enumerate(s[:n]):
-            self.grid[y][x + i] = ch
+        for ch in s[:n]:
+            self.grid[y][x] = ch
+            # A wide character also occupies the next cell
+            if display_width(ch) == 2:
+                self.grid[y][x + 1] = ""
+            x += display_width(ch)
 
     def getch(self) -> int:
         return -1
@@ -196,3 +201,35 @@ def test_draw_description_when_scrolled():
     assert rows[0][30:] == "description of 15"
     for row in rows[1:]:
         assert row[28:].strip() == ""
+
+
+def test_display_width():
+    assert display_width("a你b好") == 6
+    assert display_width("e\u0301") == 1
+
+
+@pytest.mark.parametrize(
+    "text, width, expected",
+    [
+        ("  indented title", 20, ["  indented title"]),
+        ("a well-known thing", 10, ["a well-", "known", "thing"]),
+        ("请选择 这是一个很长的标题", 12, ["请选择 这是", "一个很长的标", "题"]),
+    ],
+)
+def test_wrap(text, width, expected):
+    assert wrap(text, width) == expected
+
+
+def test_draw_wide_characters():
+    options = [Option("你好世界这是选项", description="这是一个很长的描述")]
+    picker = Picker(options, title="标题")
+    screen = FakeScreen(height=10, width=20)
+    picker.draw(screen)
+    # both columns are limited to max_x // 2 - 2 = 8 columns, description starts at 10
+    assert [screen.row(y) for y in range(5)] == [
+        "标题",
+        "",
+        "* 你好世  这是一个",
+        "          很长的描",
+        "          述",
+    ]
