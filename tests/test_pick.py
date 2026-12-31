@@ -164,6 +164,16 @@ class FakeScreen(Backend):
         return "".join(self.grid[y]).rstrip()
 
 
+def test_quit_keys_iterator_still_cancels_after_navigation(monkeypatch):
+    picker = Picker(["first", "second"], quit_keys=map(ord, "qQ"))
+    screen = FakeScreen(height=5, width=20)
+    keys = iter([ord("j"), ord("q"), ord("\n")])
+    monkeypatch.setattr(screen, "getch", keys.__next__)
+
+    assert picker.run_loop(screen, picker.position) == (None, -1)
+    assert picker.index == 1
+
+
 def test_draw_truncates_first_option_when_description_present():
     options = [
         Option("first option has a really really long label", description="short"),

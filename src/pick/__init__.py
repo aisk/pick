@@ -88,6 +88,10 @@ class Picker(Generic[OPTION_T]):
                 "min_selection_count is bigger than the available options, you will not be able to make any selection"
             )
 
+        # A membership check for a navigation key would exhaust a one-shot iterable.
+        if self.quit_keys is not None and not isinstance(self.quit_keys, Container):
+            self.quit_keys = tuple(self.quit_keys)
+
         self.index = self.default_index
         option = self.options[self.index]
         if isinstance(option, Option) and not option.enabled:
