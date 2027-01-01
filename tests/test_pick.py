@@ -1,6 +1,6 @@
 import pytest
 
-from pick import Backend, Option, Picker
+from pick import Backend, Option, Picker, Position, pick
 from pick._text import display_width, wrap
 
 
@@ -233,3 +233,57 @@ def test_draw_wide_characters():
         "          很长的描",
         "          述",
     ]
+
+
+def test_pick_respects_available_width_at_nonzero_position():
+    class EnterScreen(FakeScreen):
+        def getch(self) -> int:
+            return ord("\n")
+
+    screen = EnterScreen(height=8, width=20)
+    options = ["a long option that cannot fit"]
+    assert pick(
+        options,
+        title="abcdefghijk",
+        position=Position(2, 8),
+        clear_screen=False,
+        backend=screen,
+    ) == (options[0], 0)
+    assert screen.row(2) == "        abcdefghij"
+    assert screen.row(3) == "        k"
+    assert screen.row(5) == "        * a long o"
+
+
+def test_draw_positions_description_relative_to_picker():
+    screen = FakeScreen(height=10, width=32)
+    screen.addnstr(1, 20, "header", 6)
+    picker = Picker(
+        [Option("one long label", description="first wraps")],
+        title="Title",
+        position=Position(2, 8),
+        clear_screen=False,
+    )
+    picker.draw(screen)
+    assert screen.row(1) == " " * 20 + "header"
+    assert screen.row(4) == " " * 8 + "* one long  first"
+    assert screen.row(5) == " " * 20 + "wraps"
+
+
+def test_draw_clips_scrolled_description_with_nonzero_origin():
+    screen = FakeScreen(height=5, width=28)
+    picker = Picker(
+        [
+            Option(f"option {i}", description="first second third fourth")
+            for i in range(10)
+        ],
+        title="title",
+        default_index=9,
+        position=Position(2, 4),
+        clear_screen=False,
+    )
+    picker.draw(screen)
+    assert screen.row(0) == ""
+    assert screen.row(1) == ""
+    assert screen.row(2) == " " * 6 + "option 7  first"
+    assert screen.row(3) == " " * 6 + "option 8  second"
+    assert screen.row(4) == " " * 4 + "* option 9  third"
