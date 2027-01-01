@@ -191,12 +191,17 @@ class Picker(Generic[OPTION_T]):
         if self.clear_screen:
             screen.clear()
 
-        y, x = self.position  # start point
+        start_y, x = self.position  # start point
+        y = start_y
 
         max_y, max_x = screen.getmaxyx()
         max_rows = max_y - y  # the max rows we can draw
+        max_width = max_x - x
+        if max_rows <= 0 or max_width <= 0:
+            screen.refresh()
+            return
 
-        lines, current_line = self.get_lines(max_width=max_x)
+        lines, current_line = self.get_lines(max_width=max_width)
 
         # calculate how many lines we should scroll, relative to the top
         scroll_top = 0
@@ -211,25 +216,29 @@ class Picker(Generic[OPTION_T]):
                 description_present = True
                 break
 
-        title_length = len(self.get_title_lines(max_width=max_x))
+        title_length = len(self.get_title_lines(max_width=max_width))
 
         for i, line in enumerate(lines_to_draw):
             if description_present and scroll_top + i >= title_length:
-                line = truncate(line.expandtabs(), max_x // 2 - 2)
+                line = truncate(line.expandtabs(), max_width // 2 - 2)
             else:
-                line = truncate(line.expandtabs(), max_x - 2)
+                line = truncate(line.expandtabs(), max_width - 2)
             # Already truncated. curses may count n in bytes or UTF-16 units,
             # so pass an upper bound (at most 4 per character).
             screen.addnstr(y, x, line, len(line) * 4)
             y += 1
 
         option = self.options[self.index]
-        if isinstance(option, Option) and option.description is not None:
-            description_lines = wrap(option.description, max_x // 2 - 2)
-            description_top = max(title_length - scroll_top, 0)
+        if (
+            isinstance(option, Option)
+            and option.description is not None
+            and max_width // 2 - 2 > 0
+        ):
+            description_lines = wrap(option.description, max_width // 2 - 2)
+            description_top = start_y + max(title_length - scroll_top, 0)
 
             for i, line in enumerate(description_lines[: max_y - description_top]):
-                screen.addnstr(i + description_top, max_x // 2, line, len(line) * 4)
+                screen.addnstr(i + description_top, x + max_width // 2, line, len(line) * 4)
 
         screen.refresh()
 
