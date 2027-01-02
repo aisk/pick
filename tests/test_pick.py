@@ -233,3 +233,26 @@ def test_draw_wide_characters():
         "          很长的描",
         "          述",
     ]
+
+
+@pytest.mark.parametrize(
+    "indicator, expected_pad",
+    [
+        ("＞", "  "),
+        ("选择", "    "),
+        ("e\u0301", " "),
+    ],
+)
+def test_indicator_alignment_uses_display_width(indicator, expected_pad):
+    picker = Picker(["option1", "option2"], indicator=indicator)
+    lines, _ = picker.get_lines()
+    assert lines == [f"{indicator} option1", f"{expected_pad} option2"]
+    assert display_width(lines[0]) == display_width(lines[1])
+
+
+def test_draw_wide_indicator_alignment():
+    picker = Picker(["option1", "option2"], indicator="＞")
+    screen = FakeScreen(height=5, width=20)
+    picker.draw(screen)
+    assert screen.row(0) == "＞ option1"
+    assert screen.row(1) == "   option2"

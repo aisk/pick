@@ -6,7 +6,7 @@ from typing import Any, Generic, TypeVar
 
 import cadule
 
-from ._text import truncate, wrap
+from ._text import display_width, truncate, wrap
 from .backend import Backend
 from .blessed_backend import BlessedBackend
 from .curses_backend import CursesBackend
@@ -164,7 +164,7 @@ class Picker(Generic[OPTION_T]):
             if index == self.index:
                 prefix = self.indicator
             else:
-                prefix = len(self.indicator) * " "
+                prefix = display_width(self.indicator) * " "
 
             if self.multiselect:
                 symbol = (
