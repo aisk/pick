@@ -46,8 +46,9 @@ class BlessedBackend(Backend):
                 'KEY_DOWN': curses.KEY_DOWN,
                 'KEY_RIGHT': curses.KEY_RIGHT,
                 'KEY_ENTER': curses.KEY_ENTER,
+                'KEY_KP_ENTER': curses.KEY_ENTER,
             }
-            return mapping.get(key.name, -1)
+            return mapping.get(key.name or '', -1)
         return ord(key) if key else -1
 
     def refresh(self) -> None:
